@@ -33,10 +33,11 @@ Para instalarlo, pasá el `.apk` al celular y habilitá "Instalar apps desconoci
 - **Importar**: acepta ese mismo CSV (restaura la semana) o las 4 columnas copiadas
   desde Sheets (filas 4 a 153) para traer una semana ya cargada.
 
-## Cambiar la lista de productos
+## Productos nuevos
 
-La lista está embebida en `index.html` (constante `ITEMS`: fila, proveedor, nombre,
-stock de referencia y total de la semana anterior). Si agregás productos en la planilla,
-hay que actualizar esa lista para que las filas sigan coincidiendo.
-# stockKuza
-# stockKuza
+Desde Exportar / importar → Productos:
+- **Agregar**: nombre, fila de la planilla, proveedor y stock de referencia. Si insertaste una fila en Sheets, las de abajo se corren solas.
+- **Quitar**: si también borraste la fila en Sheets, las de abajo suben una.
+- **Sincronizar**: pegás la columna A (o A:B) desde la fila 3 y la lista se rehace. Los encabezados tienen que empezar con PROVEEDOR.
+
+Los conteos se guardan por nombre de producto, así que mover filas no los pierde.

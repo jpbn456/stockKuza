@@ -115,7 +115,7 @@ td.tot{font-weight:700}
   <ol>
     <li>Abrí la hoja <b>STOCK BEBIDA</b> y buscá la columna de la semana <b id="wkTxt"></b>.</li>
     <li>Tocá la celda <b>BARRA</b> de la <b>fila 4</b> (Corona vidrio).</li>
-    <li>Pegá. Se completan Barra, Barra afuera, Depósito y Cámara de las filas 4 a 153. El TOTAL lo calcula la fórmula que ya tenés.</li>
+    <li>Pegá. Se completan Barra, Barra afuera, Depósito y Cámara de las filas 4 a <span id="lastRow">153</span>. El TOTAL lo calcula la fórmula que ya tenés.</li>
   </ol>
   <p>Ya está copiado. Si tu celular no dejó copiar, mantené apretado el texto de abajo y copialo a mano.</p>
   <textarea id="tTsv" readonly></textarea>
@@ -133,6 +133,7 @@ td.tot{font-weight:700}
   <textarea id="tImp" placeholder="Pegá acá el CSV o las columnas copiadas de Sheets"></textarea>
   <div class="acts">
     <button id="bPaste">Cargar lo pegado</button>
+    <button id="bProd">Productos</button>
     <button class="danger" id="bClear">Vaciar esta semana</button>
   </div>
   <div class="acts"><button data-close>Cerrar</button></div>
@@ -145,23 +146,81 @@ td.tot{font-weight:700}
   <div class="acts"><button class="pri" id="bCsvCopy">Copiar CSV</button><button data-close>Cerrar</button></div>
 </div></div>
 
+
+<style>
+.fm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.fm label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.fm .w{grid-column:1/-1}
+.fm input,.fm select{min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--soft);color:var(--ink)}
+.ck{display:flex!important;grid-template-columns:none;align-items:flex-start;gap:10px!important;font-size:14px!important;color:var(--ink)!important}
+.ck input{min-height:22px;width:22px;flex:none;margin-top:1px;accent-color:var(--acc)}
+.card h3{font:600 15px Inter;margin:22px 0 6px}
+.pr{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pr .rw{color:var(--mut);font-size:13px;text-align:right}
+.pr small{display:block;color:var(--mut);font-size:12px}
+.pr button{min-height:40px;border:1px solid var(--line);background:transparent;border-radius:10px;padding:0 10px;color:var(--acc);font-size:13px}
+#pList{max-height:40vh;overflow:auto}
+</style>
+<div class="dlg" id="dProd"><div class="card">
+  <h2>Productos</h2>
+  <p>Cuando agregues un producto en la planilla, cargalo acá en la misma fila. Así el pegado sigue cayendo donde tiene que caer.</p>
+  <form id="fProd" class="fm" autocomplete="off">
+    <label class="w">Nombre<input id="pName" placeholder="Ej: Gin Tanqueray Sevilla"></label>
+    <label>Fila en la planilla<input id="pRow" inputmode="numeric" placeholder="Ej: 34"></label>
+    <label>Stock referencia<input id="pRef" inputmode="decimal" placeholder="Opcional"></label>
+    <label class="w">Proveedor<select id="pProv"></select></label>
+    <label class="w" style="margin-top:-4px"><input id="pProvNew" placeholder="Nombre del proveedor nuevo" hidden></label>
+    <label class="w ck"><input type="checkbox" id="pShift" checked>Inserté una fila nueva en la planilla (las de abajo se corren una fila)</label>
+    <div class="acts w" style="margin-top:0"><button class="pri" type="submit">Agregar producto</button></div>
+  </form>
+
+  <h3>Lista actual</h3>
+  <p id="pCount" style="margin:0 0 6px"></p>
+  <label class="ck" style="margin-bottom:6px"><input type="checkbox" id="pShiftDel" checked>Al quitar, también borré la fila en la planilla (las de abajo suben una)</label>
+  <div id="pList"></div>
+
+  <h3>Sincronizar con la planilla</h3>
+  <p>Si cambiaste muchas cosas: en Sheets copiá la columna A (o A y B, para traer el stock de referencia) desde la fila 3 hasta el último producto y pegala acá. Los encabezados tienen que empezar con PROVEEDOR. Los conteos ya cargados se mantienen.</p>
+  <div class="fm"><label>Primera fila pegada<input id="pStart" inputmode="numeric" value="3"></label></div>
+  <textarea id="tSync" placeholder="PROVEEDOR DELINTER&#10;Corona vidrio&#10;Corona Lata&#10;…" style="margin-top:10px"></textarea>
+  <div class="acts">
+    <button class="pri" id="bSync">Reemplazar lista</button>
+    <button class="danger" id="bReset">Volver a la lista original</button>
+  </div>
+  <div class="acts"><button data-close>Cerrar</button></div>
+</div></div>
+
 <div class="toast" id="toast"></div>
 
 <script>
 {
-const ITEMS = [{"r":4,"p":"Delinter","n":"Corona vidrio","ref":720.0,"prev":174.0},{"r":5,"p":"Delinter","n":"Corona Lata","ref":480.0,"prev":48.0},{"r":6,"p":"Delinter","n":"Corona vidrio sin alcohol","ref":240.0,"prev":56.0},{"r":7,"p":"Delinter","n":"andes IPA 330","ref":240.0,"prev":84.0},{"r":8,"p":"Delinter","n":"Andes ROJA 330","ref":240.0,"prev":114.0},{"r":9,"p":"Delinter","n":"Andes RUBIA 330","ref":240.0,"prev":72.0},{"r":10,"p":"Delinter","n":"Stella Artois Lata","ref":240.0,"prev":86.0},{"r":11,"p":"Delinter","n":"Stella Artois Negra","ref":240.0,"prev":36.0},{"r":12,"p":"Delinter","n":"Pepsi lata","ref":360.0,"prev":147.0},{"r":13,"p":"Delinter","n":"Pepsi black lata","ref":120.0,"prev":60.0},{"r":14,"p":"Delinter","n":"Seven lata","ref":360.0,"prev":196.0},{"r":15,"p":"Delinter","n":"Psd pomelo lata","ref":120.0,"prev":48.0},{"r":16,"p":"Delinter","n":"Psd tonica lata","ref":120.0,"prev":84.0},{"r":17,"p":"Delinter","n":"Redbull lata","ref":360.0,"prev":144.0},{"r":18,"p":"Delinter","n":"Agua de Manzana 500","ref":120.0,"prev":22.0},{"r":19,"p":"Delinter","n":"Agua de Pomelo 500","ref":120.0,"prev":25.0},{"r":20,"p":"Delinter","n":"Agua de Limon 500","ref":120.0,"prev":61.0},{"r":21,"p":"Delinter","n":"Agua de naranja 500ml","ref":120.0,"prev":31.0},{"r":22,"p":"Delinter","n":"Agua 500","ref":360.0,"prev":240.0},{"r":23,"p":"Delinter","n":"Soda 500","ref":240.0,"prev":68.0},{"r":24,"p":"Delinter","n":"psd pomelo1.5","ref":60.0,"prev":10.0},{"r":25,"p":"Delinter","n":"h2o citrus  2lt","ref":16.0,"prev":null},{"r":26,"p":"Delinter","n":"h2o limoneto  2lt","ref":16.0,"prev":null},{"r":27,"p":"Delinter","n":"H2o manzana 2lt","ref":16.0,"prev":null},{"r":28,"p":"Delinter","n":"H2o naranja 2lt","ref":16.0,"prev":null},{"r":29,"p":"Delinter","n":"Pepsi 2.225","ref":60.0,"prev":24.0},{"r":30,"p":"Delinter","n":"Seven 2.225","ref":60.0,"prev":29.0},{"r":31,"p":"Delinter","n":"Gin Bosque 500","ref":18.0,"prev":8.0},{"r":32,"p":"Delinter","n":"Gin Ginkgo","ref":18.0,"prev":8.0},{"r":36,"p":"Abriles","n":"Barril abriles Cerveza 50 lt","ref":4.0,"prev":0},{"r":40,"p":"Jota","n":"Tonica Tonica 1.5","ref":120.0,"prev":55.0},{"r":41,"p":"Jota","n":"Agua botella","ref":60.0,"prev":20.0},{"r":42,"p":"Jota","n":"Soda Rumipal Grande","ref":120.0,"prev":34.0},{"r":45,"p":"Villa Concepcion","n":"Bidon agua","ref":10.0,"prev":1.0},{"r":48,"p":"Tequila Bebidas","n":"coca cola vidrio 1.250","ref":120.0,"prev":118.0},{"r":49,"p":"Tequila Bebidas","n":"Coca Zero lata","ref":24.0,"prev":5.0},{"r":50,"p":"Tequila Bebidas","n":"Coca cola plástico 1.5","ref":60.0,"prev":1.0},{"r":51,"p":"Tequila Bebidas","n":"Fernet 750","ref":120.0,"prev":5.0},{"r":52,"p":"Tequila Bebidas","n":"Speed xl","ref":60.0,"prev":12.0},{"r":55,"p":"Cba Drinks/Dilcor","n":"Gin Tanqueray 750","ref":18.0,"prev":3.0},{"r":56,"p":"Cba Drinks/Dilcor","n":"Gin befeter 1lt","ref":null,"prev":0},{"r":57,"p":"Cba Drinks/Dilcor","n":"Gin Beefeter 750","ref":18.0,"prev":5.0},{"r":58,"p":"Cba Drinks/Dilcor","n":"Gin Bombay","ref":18.0,"prev":10.0},{"r":59,"p":"Cba Drinks/Dilcor","n":"Gin bulldog","ref":18.0,"prev":6.0},{"r":60,"p":"Cba Drinks/Dilcor","n":"Gin Malaria","ref":18.0,"prev":0},{"r":61,"p":"Cba Drinks/Dilcor","n":"Bag in box malaria","ref":null,"prev":3.0},{"r":62,"p":"Cba Drinks/Dilcor","n":"Spirito Blu","ref":null,"prev":1.0},{"r":63,"p":"Cba Drinks/Dilcor","n":"Aconcagua de 500ml rosa","ref":null,"prev":2.0},{"r":64,"p":"Cba Drinks/Dilcor","n":"Sernova Frutos Rojos","ref":null,"prev":0},{"r":65,"p":"Cba Drinks/Dilcor","n":"Sernova Classic","ref":null,"prev":1.0},{"r":66,"p":"Cba Drinks/Dilcor","n":"Sernova Piña-Coco","ref":null,"prev":5.0},{"r":67,"p":"Cba Drinks/Dilcor","n":"Sernova manzana","ref":null,"prev":2.0},{"r":68,"p":"Cba Drinks/Dilcor","n":"Sernova Tropical","ref":null,"prev":0},{"r":69,"p":"Cba Drinks/Dilcor","n":"Sernova uva","ref":null,"prev":null},{"r":70,"p":"Cba Drinks/Dilcor","n":"Sky jungle","ref":12.0,"prev":1.0},{"r":71,"p":"Cba Drinks/Dilcor","n":"Skyy ananá","ref":12.0,"prev":2.0},{"r":72,"p":"Cba Drinks/Dilcor","n":"skyy durazno","ref":12.0,"prev":1.0},{"r":73,"p":"Cba Drinks/Dilcor","n":"skyy cosmic","ref":12.0,"prev":1.0},{"r":74,"p":"Cba Drinks/Dilcor","n":"skyy fr","ref":24.0,"prev":6.0},{"r":75,"p":"Cba Drinks/Dilcor","n":"Absolute Classic","ref":6.0,"prev":5.0},{"r":76,"p":"Cba Drinks/Dilcor","n":"Absolut Raspberry","ref":12.0,"prev":8.0},{"r":77,"p":"Cba Drinks/Dilcor","n":"Absolut Wildberry","ref":6.0,"prev":0},{"r":78,"p":"Cba Drinks/Dilcor","n":"Absolut Mango","ref":6.0,"prev":3.0},{"r":79,"p":"Cba Drinks/Dilcor","n":"Carpano Bianco","ref":null,"prev":16.0},{"r":80,"p":"Cba Drinks/Dilcor","n":"Jaggermeister 700","ref":24.0,"prev":6.0},{"r":81,"p":"Cba Drinks/Dilcor","n":"Aperol","ref":48.0,"prev":26.0},{"r":82,"p":"Cba Drinks/Dilcor","n":"Havana","ref":24.0,"prev":10.0},{"r":83,"p":"Cba Drinks/Dilcor","n":"Campari","ref":12.0,"prev":11.0},{"r":84,"p":"Cba Drinks/Dilcor","n":"Cinzano Rosso","ref":null,"prev":0},{"r":85,"p":"Cba Drinks/Dilcor","n":"Cinzano Bianco","ref":null,"prev":21.0},{"r":86,"p":"Cba Drinks/Dilcor","n":"Cynar","ref":36.0,"prev":8.0},{"r":87,"p":"Cba Drinks/Dilcor","n":"RAMAZZOTTI","ref":12.0,"prev":2.0},{"r":88,"p":"Cba Drinks/Dilcor","n":"Martini Rosso","ref":48.0,"prev":11.0},{"r":89,"p":"Cba Drinks/Dilcor","n":"Martini Bianco","ref":null,"prev":0},{"r":90,"p":"Cba Drinks/Dilcor","n":"Gray goose","ref":2.0,"prev":1.0},{"r":91,"p":"Cba Drinks/Dilcor","n":"Whisky green label","ref":2.0,"prev":1.0},{"r":92,"p":"Cba Drinks/Dilcor","n":"Whisky Red Label","ref":2.0,"prev":1.0},{"r":93,"p":"Cba Drinks/Dilcor","n":"Whisky Black Label","ref":2.0,"prev":0},{"r":94,"p":"Cba Drinks/Dilcor","n":"Whisky Gold Label","ref":2.0,"prev":0},{"r":95,"p":"Cba Drinks/Dilcor","n":"Whisky Gold 18 Años","ref":2.0,"prev":0},{"r":96,"p":"Cba Drinks/Dilcor","n":"Jack Daniels","ref":4.0,"prev":0},{"r":97,"p":"Cba Drinks/Dilcor","n":"Jameson","ref":12.0,"prev":5.0},{"r":98,"p":"Cba Drinks/Dilcor","n":"Baron B Brut Nature","ref":12.0,"prev":4.0},{"r":99,"p":"Cba Drinks/Dilcor","n":"Baron B Extra Brut","ref":12.0,"prev":18.0},{"r":100,"p":"Cba Drinks/Dilcor","n":"Salentein Rose","ref":12.0,"prev":8.0},{"r":101,"p":"Cba Drinks/Dilcor","n":"Salentein B. Nature","ref":12.0,"prev":9.0},{"r":102,"p":"Cba Drinks/Dilcor","n":"Salentein Extra B.","ref":12.0,"prev":5.0},{"r":103,"p":"Cba Drinks/Dilcor","n":"Salentein Blanc","ref":12.0,"prev":27.0},{"r":104,"p":"Cba Drinks/Dilcor","n":"champagne tosso","ref":0.0,"prev":3.0},{"r":105,"p":"Cba Drinks/Dilcor","n":"Santa Julia dulce","ref":12.0,"prev":23.0},{"r":106,"p":"Cba Drinks/Dilcor","n":"Chandon","ref":12.0,"prev":5.0},{"r":107,"p":"Cba Drinks/Dilcor","n":"Espumante callia","ref":120.0,"prev":16.0},{"r":108,"p":"Cba Drinks/Dilcor","n":"Riesling","ref":0.0,"prev":0},{"r":109,"p":"Cba Drinks/Dilcor","n":"DV CATENA","ref":18.0,"prev":0},{"r":110,"p":"Cba Drinks/Dilcor","n":"Emilia blanco","ref":null,"prev":6.0},{"r":111,"p":"Cba Drinks/Dilcor","n":"López blanco dulce","ref":null,"prev":6.0},{"r":112,"p":"Cba Drinks/Dilcor","n":"Mi beso bonarda","ref":null,"prev":12.0},{"r":113,"p":"Cba Drinks/Dilcor","n":"Santa Julia Chenin Dulce","ref":36.0,"prev":12.0},{"r":114,"p":"Cba Drinks/Dilcor","n":"Santa Julia malbec","ref":60.0,"prev":0},{"r":115,"p":"Cba Drinks/Dilcor","n":"Santa julia malbec reserva","ref":18.0,"prev":11.0},{"r":116,"p":"Cba Drinks/Dilcor","n":"Santa Julia Cabernet franc-Malbec Reserva","ref":18.0,"prev":6.0},{"r":117,"p":"Cba Drinks/Dilcor","n":"Santa Julia Cabernet Suavignon Reserva","ref":18.0,"prev":7.0},{"r":118,"p":"Cba Drinks/Dilcor","n":"Rutini Cabernet Suavignon-Malbec","ref":18.0,"prev":6.0},{"r":119,"p":"Cba Drinks/Dilcor","n":"Saint Felicien Malbec","ref":36.0,"prev":3.0},{"r":120,"p":"Cba Drinks/Dilcor","n":"Saint Felicien Cabernet","ref":18.0,"prev":3.0},{"r":121,"p":"Cba Drinks/Dilcor","n":"Nicasia","ref":36.0,"prev":20.0},{"r":122,"p":"Cba Drinks/Dilcor","n":"Escorihuela Gascon Malbec","ref":0.0,"prev":0},{"r":123,"p":"Cba Drinks/Dilcor","n":"Zuccardi q","ref":18.0,"prev":11.0},{"r":124,"p":"Cba Drinks/Dilcor","n":"Sauruss redblend","ref":12.0,"prev":0},{"r":125,"p":"Cba Drinks/Dilcor","n":"Saurus pinot noir","ref":12.0,"prev":8.0},{"r":126,"p":"Cba Drinks/Dilcor","n":"Saurus malbec","ref":12.0,"prev":6.0},{"r":127,"p":"Cba Drinks/Dilcor","n":"Salentein malbec","ref":null,"prev":2.0},{"r":128,"p":"Cba Drinks/Dilcor","n":"Salentein cabernet","ref":null,"prev":0},{"r":129,"p":"Cba Drinks/Dilcor","n":"Salentein barrel","ref":null,"prev":2.0},{"r":130,"p":"Cba Drinks/Dilcor","n":"Killka cabernet","ref":null,"prev":3.0},{"r":131,"p":"Cba Drinks/Dilcor","n":"Killka malbec","ref":null,"prev":3.0},{"r":132,"p":"Cba Drinks/Dilcor","n":"Portillo malbec","ref":null,"prev":2.0},{"r":133,"p":"Cba Drinks/Dilcor","n":"Magenta lanzarini","ref":null,"prev":17.0},{"r":134,"p":"Cba Drinks/Dilcor","n":"Chardonay lanzarini","ref":null,"prev":3.0},{"r":138,"p":"Hinojosa","n":"Hinojosa cabernet sauvignon","ref":12.0,"prev":null},{"r":139,"p":"Hinojosa","n":"Hinojosa tempranito","ref":12.0,"prev":null},{"r":140,"p":"Hinojosa","n":"Hinojosa malbec","ref":12.0,"prev":null},{"r":141,"p":"Hinojosa","n":"Hinojosa chardonnay","ref":12.0,"prev":null},{"r":144,"p":"Le Utoh","n":"Gin Le Utoh 1.0","ref":24.0,"prev":9.0},{"r":145,"p":"Le Utoh","n":"Vodka piur fr","ref":12.0,"prev":5.0},{"r":146,"p":"Le Utoh","n":"Vodka piur maracuya","ref":12.0,"prev":2.0},{"r":149,"p":"Don Martin Srl","n":"Citric (5Lts)","ref":5.0,"prev":7.0},{"r":150,"p":"Don Martin Srl","n":"citric pomelo 1L","ref":12.0,"prev":null},{"r":153,"p":"Hielito","n":"10 kg","ref":30.0,"prev":null}];
+const BASE = [{"r":4,"p":"Delinter","n":"Corona vidrio","ref":720.0,"prev":174.0},{"r":5,"p":"Delinter","n":"Corona Lata","ref":480.0,"prev":48.0},{"r":6,"p":"Delinter","n":"Corona vidrio sin alcohol","ref":240.0,"prev":56.0},{"r":7,"p":"Delinter","n":"andes IPA 330","ref":240.0,"prev":84.0},{"r":8,"p":"Delinter","n":"Andes ROJA 330","ref":240.0,"prev":114.0},{"r":9,"p":"Delinter","n":"Andes RUBIA 330","ref":240.0,"prev":72.0},{"r":10,"p":"Delinter","n":"Stella Artois Lata","ref":240.0,"prev":86.0},{"r":11,"p":"Delinter","n":"Stella Artois Negra","ref":240.0,"prev":36.0},{"r":12,"p":"Delinter","n":"Pepsi lata","ref":360.0,"prev":147.0},{"r":13,"p":"Delinter","n":"Pepsi black lata","ref":120.0,"prev":60.0},{"r":14,"p":"Delinter","n":"Seven lata","ref":360.0,"prev":196.0},{"r":15,"p":"Delinter","n":"Psd pomelo lata","ref":120.0,"prev":48.0},{"r":16,"p":"Delinter","n":"Psd tonica lata","ref":120.0,"prev":84.0},{"r":17,"p":"Delinter","n":"Redbull lata","ref":360.0,"prev":144.0},{"r":18,"p":"Delinter","n":"Agua de Manzana 500","ref":120.0,"prev":22.0},{"r":19,"p":"Delinter","n":"Agua de Pomelo 500","ref":120.0,"prev":25.0},{"r":20,"p":"Delinter","n":"Agua de Limon 500","ref":120.0,"prev":61.0},{"r":21,"p":"Delinter","n":"Agua de naranja 500ml","ref":120.0,"prev":31.0},{"r":22,"p":"Delinter","n":"Agua 500","ref":360.0,"prev":240.0},{"r":23,"p":"Delinter","n":"Soda 500","ref":240.0,"prev":68.0},{"r":24,"p":"Delinter","n":"psd pomelo1.5","ref":60.0,"prev":10.0},{"r":25,"p":"Delinter","n":"h2o citrus  2lt","ref":16.0,"prev":null},{"r":26,"p":"Delinter","n":"h2o limoneto  2lt","ref":16.0,"prev":null},{"r":27,"p":"Delinter","n":"H2o manzana 2lt","ref":16.0,"prev":null},{"r":28,"p":"Delinter","n":"H2o naranja 2lt","ref":16.0,"prev":null},{"r":29,"p":"Delinter","n":"Pepsi 2.225","ref":60.0,"prev":24.0},{"r":30,"p":"Delinter","n":"Seven 2.225","ref":60.0,"prev":29.0},{"r":31,"p":"Delinter","n":"Gin Bosque 500","ref":18.0,"prev":8.0},{"r":32,"p":"Delinter","n":"Gin Ginkgo","ref":18.0,"prev":8.0},{"r":36,"p":"Abriles","n":"Barril abriles Cerveza 50 lt","ref":4.0,"prev":0},{"r":40,"p":"Jota","n":"Tonica Tonica 1.5","ref":120.0,"prev":55.0},{"r":41,"p":"Jota","n":"Agua botella","ref":60.0,"prev":20.0},{"r":42,"p":"Jota","n":"Soda Rumipal Grande","ref":120.0,"prev":34.0},{"r":45,"p":"Villa Concepcion","n":"Bidon agua","ref":10.0,"prev":1.0},{"r":48,"p":"Tequila Bebidas","n":"coca cola vidrio 1.250","ref":120.0,"prev":118.0},{"r":49,"p":"Tequila Bebidas","n":"Coca Zero lata","ref":24.0,"prev":5.0},{"r":50,"p":"Tequila Bebidas","n":"Coca cola plástico 1.5","ref":60.0,"prev":1.0},{"r":51,"p":"Tequila Bebidas","n":"Fernet 750","ref":120.0,"prev":5.0},{"r":52,"p":"Tequila Bebidas","n":"Speed xl","ref":60.0,"prev":12.0},{"r":55,"p":"Cba Drinks/Dilcor","n":"Gin Tanqueray 750","ref":18.0,"prev":3.0},{"r":56,"p":"Cba Drinks/Dilcor","n":"Gin befeter 1lt","ref":null,"prev":0},{"r":57,"p":"Cba Drinks/Dilcor","n":"Gin Beefeter 750","ref":18.0,"prev":5.0},{"r":58,"p":"Cba Drinks/Dilcor","n":"Gin Bombay","ref":18.0,"prev":10.0},{"r":59,"p":"Cba Drinks/Dilcor","n":"Gin bulldog","ref":18.0,"prev":6.0},{"r":60,"p":"Cba Drinks/Dilcor","n":"Gin Malaria","ref":18.0,"prev":0},{"r":61,"p":"Cba Drinks/Dilcor","n":"Bag in box malaria","ref":null,"prev":3.0},{"r":62,"p":"Cba Drinks/Dilcor","n":"Spirito Blu","ref":null,"prev":1.0},{"r":63,"p":"Cba Drinks/Dilcor","n":"Aconcagua de 500ml rosa","ref":null,"prev":2.0},{"r":64,"p":"Cba Drinks/Dilcor","n":"Sernova Frutos Rojos","ref":null,"prev":0},{"r":65,"p":"Cba Drinks/Dilcor","n":"Sernova Classic","ref":null,"prev":1.0},{"r":66,"p":"Cba Drinks/Dilcor","n":"Sernova Piña-Coco","ref":null,"prev":5.0},{"r":67,"p":"Cba Drinks/Dilcor","n":"Sernova manzana","ref":null,"prev":2.0},{"r":68,"p":"Cba Drinks/Dilcor","n":"Sernova Tropical","ref":null,"prev":0},{"r":69,"p":"Cba Drinks/Dilcor","n":"Sernova uva","ref":null,"prev":null},{"r":70,"p":"Cba Drinks/Dilcor","n":"Sky jungle","ref":12.0,"prev":1.0},{"r":71,"p":"Cba Drinks/Dilcor","n":"Skyy ananá","ref":12.0,"prev":2.0},{"r":72,"p":"Cba Drinks/Dilcor","n":"skyy durazno","ref":12.0,"prev":1.0},{"r":73,"p":"Cba Drinks/Dilcor","n":"skyy cosmic","ref":12.0,"prev":1.0},{"r":74,"p":"Cba Drinks/Dilcor","n":"skyy fr","ref":24.0,"prev":6.0},{"r":75,"p":"Cba Drinks/Dilcor","n":"Absolute Classic","ref":6.0,"prev":5.0},{"r":76,"p":"Cba Drinks/Dilcor","n":"Absolut Raspberry","ref":12.0,"prev":8.0},{"r":77,"p":"Cba Drinks/Dilcor","n":"Absolut Wildberry","ref":6.0,"prev":0},{"r":78,"p":"Cba Drinks/Dilcor","n":"Absolut Mango","ref":6.0,"prev":3.0},{"r":79,"p":"Cba Drinks/Dilcor","n":"Carpano Bianco","ref":null,"prev":16.0},{"r":80,"p":"Cba Drinks/Dilcor","n":"Jaggermeister 700","ref":24.0,"prev":6.0},{"r":81,"p":"Cba Drinks/Dilcor","n":"Aperol","ref":48.0,"prev":26.0},{"r":82,"p":"Cba Drinks/Dilcor","n":"Havana","ref":24.0,"prev":10.0},{"r":83,"p":"Cba Drinks/Dilcor","n":"Campari","ref":12.0,"prev":11.0},{"r":84,"p":"Cba Drinks/Dilcor","n":"Cinzano Rosso","ref":null,"prev":0},{"r":85,"p":"Cba Drinks/Dilcor","n":"Cinzano Bianco","ref":null,"prev":21.0},{"r":86,"p":"Cba Drinks/Dilcor","n":"Cynar","ref":36.0,"prev":8.0},{"r":87,"p":"Cba Drinks/Dilcor","n":"RAMAZZOTTI","ref":12.0,"prev":2.0},{"r":88,"p":"Cba Drinks/Dilcor","n":"Martini Rosso","ref":48.0,"prev":11.0},{"r":89,"p":"Cba Drinks/Dilcor","n":"Martini Bianco","ref":null,"prev":0},{"r":90,"p":"Cba Drinks/Dilcor","n":"Gray goose","ref":2.0,"prev":1.0},{"r":91,"p":"Cba Drinks/Dilcor","n":"Whisky green label","ref":2.0,"prev":1.0},{"r":92,"p":"Cba Drinks/Dilcor","n":"Whisky Red Label","ref":2.0,"prev":1.0},{"r":93,"p":"Cba Drinks/Dilcor","n":"Whisky Black Label","ref":2.0,"prev":0},{"r":94,"p":"Cba Drinks/Dilcor","n":"Whisky Gold Label","ref":2.0,"prev":0},{"r":95,"p":"Cba Drinks/Dilcor","n":"Whisky Gold 18 Años","ref":2.0,"prev":0},{"r":96,"p":"Cba Drinks/Dilcor","n":"Jack Daniels","ref":4.0,"prev":0},{"r":97,"p":"Cba Drinks/Dilcor","n":"Jameson","ref":12.0,"prev":5.0},{"r":98,"p":"Cba Drinks/Dilcor","n":"Baron B Brut Nature","ref":12.0,"prev":4.0},{"r":99,"p":"Cba Drinks/Dilcor","n":"Baron B Extra Brut","ref":12.0,"prev":18.0},{"r":100,"p":"Cba Drinks/Dilcor","n":"Salentein Rose","ref":12.0,"prev":8.0},{"r":101,"p":"Cba Drinks/Dilcor","n":"Salentein B. Nature","ref":12.0,"prev":9.0},{"r":102,"p":"Cba Drinks/Dilcor","n":"Salentein Extra B.","ref":12.0,"prev":5.0},{"r":103,"p":"Cba Drinks/Dilcor","n":"Salentein Blanc","ref":12.0,"prev":27.0},{"r":104,"p":"Cba Drinks/Dilcor","n":"champagne tosso","ref":0.0,"prev":3.0},{"r":105,"p":"Cba Drinks/Dilcor","n":"Santa Julia dulce","ref":12.0,"prev":23.0},{"r":106,"p":"Cba Drinks/Dilcor","n":"Chandon","ref":12.0,"prev":5.0},{"r":107,"p":"Cba Drinks/Dilcor","n":"Espumante callia","ref":120.0,"prev":16.0},{"r":108,"p":"Cba Drinks/Dilcor","n":"Riesling","ref":0.0,"prev":0},{"r":109,"p":"Cba Drinks/Dilcor","n":"DV CATENA","ref":18.0,"prev":0},{"r":110,"p":"Cba Drinks/Dilcor","n":"Emilia blanco","ref":null,"prev":6.0},{"r":111,"p":"Cba Drinks/Dilcor","n":"López blanco dulce","ref":null,"prev":6.0},{"r":112,"p":"Cba Drinks/Dilcor","n":"Mi beso bonarda","ref":null,"prev":12.0},{"r":113,"p":"Cba Drinks/Dilcor","n":"Santa Julia Chenin Dulce","ref":36.0,"prev":12.0},{"r":114,"p":"Cba Drinks/Dilcor","n":"Santa Julia malbec","ref":60.0,"prev":0},{"r":115,"p":"Cba Drinks/Dilcor","n":"Santa julia malbec reserva","ref":18.0,"prev":11.0},{"r":116,"p":"Cba Drinks/Dilcor","n":"Santa Julia Cabernet franc-Malbec Reserva","ref":18.0,"prev":6.0},{"r":117,"p":"Cba Drinks/Dilcor","n":"Santa Julia Cabernet Suavignon Reserva","ref":18.0,"prev":7.0},{"r":118,"p":"Cba Drinks/Dilcor","n":"Rutini Cabernet Suavignon-Malbec","ref":18.0,"prev":6.0},{"r":119,"p":"Cba Drinks/Dilcor","n":"Saint Felicien Malbec","ref":36.0,"prev":3.0},{"r":120,"p":"Cba Drinks/Dilcor","n":"Saint Felicien Cabernet","ref":18.0,"prev":3.0},{"r":121,"p":"Cba Drinks/Dilcor","n":"Nicasia","ref":36.0,"prev":20.0},{"r":122,"p":"Cba Drinks/Dilcor","n":"Escorihuela Gascon Malbec","ref":0.0,"prev":0},{"r":123,"p":"Cba Drinks/Dilcor","n":"Zuccardi q","ref":18.0,"prev":11.0},{"r":124,"p":"Cba Drinks/Dilcor","n":"Sauruss redblend","ref":12.0,"prev":0},{"r":125,"p":"Cba Drinks/Dilcor","n":"Saurus pinot noir","ref":12.0,"prev":8.0},{"r":126,"p":"Cba Drinks/Dilcor","n":"Saurus malbec","ref":12.0,"prev":6.0},{"r":127,"p":"Cba Drinks/Dilcor","n":"Salentein malbec","ref":null,"prev":2.0},{"r":128,"p":"Cba Drinks/Dilcor","n":"Salentein cabernet","ref":null,"prev":0},{"r":129,"p":"Cba Drinks/Dilcor","n":"Salentein barrel","ref":null,"prev":2.0},{"r":130,"p":"Cba Drinks/Dilcor","n":"Killka cabernet","ref":null,"prev":3.0},{"r":131,"p":"Cba Drinks/Dilcor","n":"Killka malbec","ref":null,"prev":3.0},{"r":132,"p":"Cba Drinks/Dilcor","n":"Portillo malbec","ref":null,"prev":2.0},{"r":133,"p":"Cba Drinks/Dilcor","n":"Magenta lanzarini","ref":null,"prev":17.0},{"r":134,"p":"Cba Drinks/Dilcor","n":"Chardonay lanzarini","ref":null,"prev":3.0},{"r":138,"p":"Hinojosa","n":"Hinojosa cabernet sauvignon","ref":12.0,"prev":null},{"r":139,"p":"Hinojosa","n":"Hinojosa tempranito","ref":12.0,"prev":null},{"r":140,"p":"Hinojosa","n":"Hinojosa malbec","ref":12.0,"prev":null},{"r":141,"p":"Hinojosa","n":"Hinojosa chardonnay","ref":12.0,"prev":null},{"r":144,"p":"Le Utoh","n":"Gin Le Utoh 1.0","ref":24.0,"prev":9.0},{"r":145,"p":"Le Utoh","n":"Vodka piur fr","ref":12.0,"prev":5.0},{"r":146,"p":"Le Utoh","n":"Vodka piur maracuya","ref":12.0,"prev":2.0},{"r":149,"p":"Don Martin Srl","n":"Citric (5Lts)","ref":5.0,"prev":7.0},{"r":150,"p":"Don Martin Srl","n":"citric pomelo 1L","ref":12.0,"prev":null},{"r":153,"p":"Hielito","n":"10 kg","ref":30.0,"prev":null}];
 const LUG = ['Barra','Barra afuera','Depósito','Cámara'];
-const FIRST = 4, LAST = 153;
+const FIRST = 4;
 const KEY = 'kuza-stock-v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = v => v == null ? '' : String(Math.round(v * 100) / 100).replace('.', ',');
 const parseN = s => { s = String(s ?? '').trim().replace(/\s/g, ''); if (!s) return null; s = s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : null; };
 const sum = a => a.some(v => v != null) ? a.reduce((t, v) => t + (v || 0), 0) : null;
+const keyOf = n => String(n).trim().toLowerCase().replace(/\s+/g, ' ');
+const isHeader = s => /^proveedor\b/i.test(s.trim()) || /^hielito$/i.test(s.trim());
+const provName = s => /^hielito$/i.test(s.trim()) ? 'Hielito' : (s.replace(/^proveedor/i, '').trim().toLowerCase().replace(/(^|[\s/])\S/g, c => c.toUpperCase()) || 'Sin proveedor');
 
-let db = { weeks: {}, cur: null };
+let db = { weeks: {}, cur: null, items: null };
 try { db = Object.assign(db, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} };
+
+// Versión anterior guardaba los conteos por número de fila: pasarlos a nombre de producto
+for (const wk of Object.values(db.weeks)) for (const k of Object.keys(wk)) if (/^\d+$/.test(k)) {
+  const it = BASE.find(x => x.r === +k); if (it) wk[keyOf(it.n)] = wk[k]; delete wk[k];
+}
+
+let ITEMS = [];
+function loadItems() { ITEMS = (db.items || BASE).slice().sort((a, b) => a.r - b.r); }
+loadItems();
+const LAST = () => ITEMS.reduce((m, x) => Math.max(m, x.r), FIRST);
+const provs = () => [...new Set(ITEMS.map(x => x.p))];
 
 function isoLocal(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function nearestSunday() { const d = new Date(); const w = d.getDay(); d.setDate(d.getDate() + (w <= 3 ? -w : 7 - w)); return isoLocal(d); }
@@ -170,20 +229,19 @@ function dmy(iso) { const [y, m, d] = iso.split('-'); return d + '/' + m + '/' +
 let tab = 0, prov = '', q = '';
 if (!db.cur) db.cur = nearestSunday();
 const W = () => (db.weeks[db.cur] ||= {});
-const val = (r, i) => (W()[r] || [])[i] ?? null;
-function setVal(r, i, v) { const w = W(); const a = w[r] || [null, null, null, null]; a[i] = v; if (a.every(x => x == null)) delete w[r]; else w[r] = a; save(); }
+const val = (x, i) => (W()[keyOf(x.n)] || [])[i] ?? null;
+function setVal(x, i, v) { const w = W(), k = keyOf(x.n); const a = w[k] || [null, null, null, null]; a[i] = v; if (a.every(y => y == null)) delete w[k]; else w[k] = a; save(); }
 
-const provs = [...new Set(ITEMS.map(x => x.p))];
-
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1800); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2200); }
 
 function renderTabs() {
-  const counts = LUG.map((_, i) => ITEMS.filter(x => val(x.r, i) != null).length);
+  const counts = LUG.map((_, i) => ITEMS.filter(x => val(x, i) != null).length);
   $('#tabs').innerHTML = LUG.map((l, i) => `<button role="tab" aria-selected="${tab === i}" data-t="${i}">${l}<span class="n">${counts[i]}/${ITEMS.length}</span></button>`).join('') +
     `<button role="tab" aria-selected="${tab === 4}" data-t="4">Resumen<span class="n">totales</span></button>`;
 }
 function renderChips() {
-  $('#chips').innerHTML = ['', ...provs].map(p => `<button class="chip" aria-pressed="${prov === p}" data-p="${esc(p)}">${p ? esc(p) : 'Todos'}</button>`).join('');
+  if (prov && !provs().includes(prov)) prov = '';
+  $('#chips').innerHTML = ['', ...provs()].map(p => `<button class="chip" aria-pressed="${prov === p}" data-p="${esc(p)}">${p ? esc(p) : 'Todos'}</button>`).join('');
 }
 function filtered() {
   const qq = q.toLowerCase();
@@ -192,27 +250,28 @@ function filtered() {
 function renderHead() {
   $('#week').value = db.cur;
   if (tab < 4) {
-    const n = ITEMS.filter(x => val(x.r, tab) != null).length;
-    const tot = ITEMS.reduce((t, x) => t + (val(x.r, tab) || 0), 0);
+    const n = ITEMS.filter(x => val(x, tab) != null).length;
+    const tot = ITEMS.reduce((t, x) => t + (val(x, tab) || 0), 0);
     $('#ttl').textContent = LUG[tab];
     $('#sub').textContent = `${n} de ${ITEMS.length} productos contados · semana ${dmy(db.cur)}`;
     $('#kpi').innerHTML = `${fmt(tot) || 0}<small>unidades en ${esc(LUG[tab].toLowerCase())}</small>`;
-    $('#prog').style.width = (n / ITEMS.length * 100) + '%';
+    $('#prog').style.width = (ITEMS.length ? n / ITEMS.length * 100 : 0) + '%';
   } else {
-    const n = ITEMS.filter(x => sum([0, 1, 2, 3].map(i => val(x.r, i))) != null).length;
+    const n = ITEMS.filter(x => sum([0, 1, 2, 3].map(i => val(x, i))) != null).length;
     $('#ttl').textContent = 'Resumen';
-    $('#sub').textContent = `Total por producto vs. semana anterior (29/11) y stock de referencia`;
+    $('#sub').textContent = 'Total por producto vs. semana anterior y stock de referencia';
     $('#kpi').innerHTML = `${n}<small>productos con datos</small>`;
-    $('#prog').style.width = (n / ITEMS.length * 100) + '%';
+    $('#prog').style.width = (ITEMS.length ? n / ITEMS.length * 100 : 0) + '%';
   }
 }
+const addLink = '<p class="empty"><button class="chip" data-open-prod>¿Falta un producto? Agregalo</button></p>';
 function renderList() {
   const list = filtered();
-  if (!list.length) { $('#list').innerHTML = '<p class="empty">Ningún producto coincide con la búsqueda.</p>'; return; }
+  if (!list.length) { $('#list').innerHTML = '<p class="empty">Ningún producto coincide con la búsqueda.</p>' + addLink; return; }
   if (tab === 4) {
     $('#list').innerHTML = `<div class="scroll"><table><thead><tr><th>Producto</th><th>Barra</th><th class="hide-s">B. afuera</th><th>Dep.</th><th>Cám.</th><th>Total</th><th>Ant.</th><th class="hide-s">Ref.</th></tr></thead><tbody>` +
       list.map(x => {
-        const v = [0, 1, 2, 3].map(i => val(x.r, i)); const t = sum(v);
+        const v = [0, 1, 2, 3].map(i => val(x, i)); const t = sum(v);
         const cls = t == null || x.prev == null ? '' : t < x.prev ? 'dn' : t > x.prev ? 'up' : '';
         return `<tr><td>${esc(x.n)}</td><td>${fmt(v[0])}</td><td class="hide-s">${fmt(v[1])}</td><td>${fmt(v[2])}</td><td>${fmt(v[3])}</td><td class="tot ${cls}">${fmt(t)}</td><td>${fmt(x.prev)}</td><td class="hide-s">${fmt(x.ref)}</td></tr>`;
       }).join('') + '</tbody></table></div>';
@@ -221,12 +280,12 @@ function renderList() {
   let html = '', last = null;
   for (const x of list) {
     if (x.p !== last) { if (last !== null) html += '</div>'; html += `<div class="grp"><h3>${esc(x.p)}</h3>`; last = x.p; }
-    const v = val(x.r, tab);
+    const v = val(x, tab);
     const meta = [x.ref != null ? 'ref ' + fmt(x.ref) : '', x.prev != null ? 'sem. ant. ' + fmt(x.prev) : ''].filter(Boolean).join(' · ');
-    html += `<div class="it${v != null ? ' done' : ''}" data-r="${x.r}"><div><div class="nm">${esc(x.n)}</div><div class="meta">${meta || 'fila ' + x.r}</div></div>
+    html += `<div class="it${v != null ? ' done' : ''}" data-i="${ITEMS.indexOf(x)}"><div><div class="nm">${esc(x.n)}</div><div class="meta">${meta || 'fila ' + x.r}</div></div>
       <div class="st"><button data-d="-1" aria-label="Restar">−</button><input inputmode="decimal" enterkeyhint="next" aria-label="${esc(x.n)}" value="${fmt(v)}"><button data-d="1" aria-label="Sumar">+</button></div></div>`;
   }
-  $('#list').innerHTML = html + '</div>';
+  $('#list').innerHTML = html + '</div>' + addLink;
 }
 function render() { renderTabs(); renderChips(); renderHead(); renderList(); }
 
@@ -235,15 +294,16 @@ $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-p
 $('#q').addEventListener('input', e => { q = e.target.value; renderList(); });
 $('#week').addEventListener('change', e => { if (e.target.value) { db.cur = e.target.value; save(); render(); } });
 $('#list').addEventListener('click', e => {
+  if (e.target.closest('[data-open-prod]')) return openProd();
   const b = e.target.closest('[data-d]'); if (!b) return;
-  const it = b.closest('.it'), inp = it.querySelector('input'), r = +it.dataset.r;
+  const it = b.closest('.it'), inp = it.querySelector('input'), x = ITEMS[+it.dataset.i];
   const nv = Math.max(0, (parseN(inp.value) || 0) + +b.dataset.d);
-  inp.value = fmt(nv); setVal(r, tab, nv); it.classList.add('done'); renderTabs(); renderHead();
+  inp.value = fmt(nv); setVal(x, tab, nv); it.classList.add('done'); renderTabs(); renderHead();
 });
 $('#list').addEventListener('change', e => {
   if (e.target.tagName !== 'INPUT') return;
   const it = e.target.closest('.it'), v = parseN(e.target.value);
-  e.target.value = fmt(v); setVal(+it.dataset.r, tab, v); it.classList.toggle('done', v != null); renderTabs(); renderHead();
+  e.target.value = fmt(v); setVal(ITEMS[+it.dataset.i], tab, v); it.classList.toggle('done', v != null); renderTabs(); renderHead();
 });
 $('#list').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
@@ -253,14 +313,15 @@ $('#list').addEventListener('keydown', e => {
 
 // ---------- exportar ----------
 function tsv() {
+  const byRow = new Map(ITEMS.map(x => [x.r, x]));
   const lines = [];
-  for (let r = FIRST; r <= LAST; r++) lines.push([0, 1, 2, 3].map(i => fmt(val(r, i))).join('\t'));
+  for (let r = FIRST; r <= LAST(); r++) { const x = byRow.get(r); lines.push([0, 1, 2, 3].map(i => x ? fmt(val(x, i)) : '').join('\t')); }
   return lines.join('\n');
 }
 function csv() {
   const q2 = s => /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   const out = ['Semana;Fila;Proveedor;Producto;Barra;Barra afuera;Deposito;Camara;Total'];
-  for (const x of ITEMS) { const v = [0, 1, 2, 3].map(i => val(x.r, i)); out.push([dmy(db.cur), x.r, q2(x.p), q2(x.n), ...v.map(fmt), fmt(sum(v))].join(';')); }
+  for (const x of ITEMS) { const v = [0, 1, 2, 3].map(i => val(x, i)); out.push([dmy(db.cur), x.r, q2(x.p), q2(x.n), ...v.map(fmt), fmt(sum(v))].join(';')); }
   return out.join('\r\n');
 }
 async function copy(text) {
@@ -268,16 +329,17 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
 }
 function open(id) { $(id).classList.add('on'); }
+function close(id) { $(id).classList.remove('on'); }
 document.addEventListener('click', e => { if (e.target.matches('[data-close]') || e.target.classList.contains('dlg')) e.target.closest('.dlg').classList.remove('on'); });
 
 $('#bCopy').addEventListener('click', async () => {
-  const t = tsv(); $('#tTsv').value = t; $('#wkTxt').textContent = dmy(db.cur);
+  const t = tsv(); $('#tTsv').value = t; $('#wkTxt').textContent = dmy(db.cur); $('#lastRow').textContent = LAST();
   const ok = await copy(t); open('#dCopy'); if (ok) toast('Copiado');
 });
 $('#bMenu').addEventListener('click', () => open('#dMenu'));
 $('#bCsv').addEventListener('click', async () => {
   const text = csv(), name = `stock_kuza_${db.cur}.csv`;
-  $('#dMenu').classList.remove('on');
+  close('#dMenu');
   if (window.Android && Android.shareFile) { Android.shareFile(name, 'text/csv', '﻿' + text); return; }
   let done = false;
   try {
@@ -285,13 +347,12 @@ $('#bCsv').addEventListener('click', async () => {
     if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); done = true; }
   } catch (e) {}
   if (!done) {
-    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
-    $('#tCsv').value = text; $('#csvMsg').textContent = `Si no se descargó ${name}, copiá el texto y guardalo como .csv.`; open('#dCsv');
+    $('#tCsv').value = text; $('#csvMsg').textContent = `Copiá el texto y guardalo como ${name}.`; open('#dCsv');
   }
 });
 $('#bCsvCopy').addEventListener('click', async () => { toast(await copy($('#tCsv').value) ? 'CSV copiado' : 'Copialo a mano'); });
 
-// ---------- importar ----------
+// ---------- importar conteos ----------
 function splitRow(line, d) {
   const out = []; let cur = '', inq = false;
   for (let i = 0; i < line.length; i++) {
@@ -301,44 +362,109 @@ function splitRow(line, d) {
   }
   out.push(cur); return out;
 }
-function importText(text) {
-  text = text.replace(/^﻿/, '').replace(/\r/g, '');
-  const lines = text.split('\n');
+function cleanLines(text) {
+  const lines = text.replace(/^﻿/, '').replace(/\r/g, '').split('\n');
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines;
+}
+function importText(text) {
+  const lines = cleanLines(text);
   if (!lines.length) return toast('No hay nada para importar');
-  const head = lines[0].toLowerCase(), w = {};
-  let n = 0, week = null;
-  if (head.includes('fila')) {
-    const d = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : (lines[0].includes('\t') ? '\t' : ',');
-    const h = splitRow(lines[0], d).map(s => s.trim().toLowerCase());
-    const ci = k => h.findIndex(x => x.startsWith(k));
-    const iF = ci('fila'), iS = ci('semana');
+  const w = {}; let n = 0, week = null;
+  const byRow = new Map(ITEMS.map(x => [x.r, x]));
+  const byName = new Map(ITEMS.map(x => [keyOf(x.n), x]));
+  if (lines[0].toLowerCase().includes('fila')) {
+    const h0 = lines[0], d = h0.includes('\t') ? '\t' : ((h0.match(/;/g) || []).length >= (h0.match(/,/g) || []).length ? ';' : ',');
+    const h = splitRow(h0, d).map(s => s.trim().toLowerCase());
+    const iF = h.findIndex(x => x.startsWith('fila')), iS = h.findIndex(x => x.startsWith('semana')), iP = h.findIndex(x => x.startsWith('producto'));
     const idx = [h.indexOf('barra'), h.indexOf('barra afuera'), h.findIndex(x => x.startsWith('dep')), h.findIndex(x => x.startsWith('cam') || x.startsWith('cám'))];
     for (const l of lines.slice(1)) {
-      const c = splitRow(l, d), r = parseInt(c[iF]); if (!r) continue;
+      const c = splitRow(l, d);
+      const x = (iP >= 0 && byName.get(keyOf(c[iP] || ''))) || byRow.get(parseInt(c[iF]));
+      if (!x) continue;
       if (iS >= 0 && !week && c[iS]) week = c[iS].trim();
       const v = idx.map(i => i >= 0 ? parseN(c[i]) : null);
-      if (v.some(x => x != null)) { w[r] = v; n++; }
+      if (v.some(y => y != null)) { w[keyOf(x.n)] = v; n++; }
     }
   } else {
     lines.forEach((l, k) => {
+      const x = byRow.get(FIRST + k); if (!x) return;
       const c = l.split('\t'); const v = [0, 1, 2, 3].map(i => parseN(c[i]));
-      if (v.some(x => x != null)) { w[FIRST + k] = v; n++; }
+      if (v.some(y => y != null)) { w[keyOf(x.n)] = v; n++; }
     });
   }
   if (!n) return toast('No encontré números para cargar');
   if (week) { const m = week.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) db.cur = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
   db.weeks[db.cur] = w; save(); render();
-  $('#dMenu').classList.remove('on'); toast(`${n} productos cargados en la semana ${dmy(db.cur)}`);
+  close('#dMenu'); toast(`${n} productos cargados en la semana ${dmy(db.cur)}`);
 }
 window.importText = importText;
 $('#fImp').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; f.text().then(importText); e.target.value = ''; });
 $('#bPaste').addEventListener('click', () => { importText($('#tImp').value); $('#tImp').value = ''; });
-$('#bClear').addEventListener('click', e => {
-  const b = e.currentTarget;
-  if (b.dataset.sure) { db.weeks[db.cur] = {}; save(); render(); b.textContent = 'Vaciar esta semana'; delete b.dataset.sure; $('#dMenu').classList.remove('on'); toast('Semana vaciada'); }
-  else { b.dataset.sure = 1; b.textContent = 'Tocá de nuevo para confirmar'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Vaciar esta semana'; }, 3000); }
+function confirmBtn(b, label, fn) {
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = label; fn(); }
+  else { b.dataset.sure = 1; b.textContent = 'Tocá de nuevo para confirmar'; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = label; } }, 3000); }
+}
+$('#bClear').addEventListener('click', e => confirmBtn(e.currentTarget, 'Vaciar esta semana', () => { db.weeks[db.cur] = {}; save(); render(); close('#dMenu'); toast('Semana vaciada'); }));
+
+// ---------- productos ----------
+function setItems(list) { db.items = list.slice().sort((a, b) => a.r - b.r); save(); loadItems(); render(); renderProd(); }
+function provAbove(r) { let p = null; for (const x of ITEMS) if (x.r < r) p = x.p; return p || ITEMS[0]?.p || ''; }
+function renderProd() {
+  const ps = provs();
+  const sel = $('#pProv'), cur = sel.value;
+  sel.innerHTML = ps.map(p => `<option>${esc(p)}</option>`).join('') + '<option value="__new">Otro proveedor…</option>';
+  if (ps.includes(cur)) sel.value = cur;
+  $('#pProvNew').hidden = sel.value !== '__new';
+  $('#pList').innerHTML = ITEMS.map((x, i) => `<div class="pr"><span class="rw">${x.r}</span><span>${esc(x.n)}<small>${esc(x.p)}</small></span><button data-del="${i}" aria-label="Quitar ${esc(x.n)}">Quitar</button></div>`).join('');
+  $('#pCount').textContent = `${ITEMS.length} productos, filas ${ITEMS[0]?.r ?? '-'} a ${LAST()}`;
+}
+function openProd() { close('#dMenu'); renderProd(); $('#pRow').value = ''; open('#dProd'); setTimeout(() => $('#pName').focus(), 50); }
+$('#bProd').addEventListener('click', openProd);
+$('#pProv').addEventListener('change', () => { $('#pProvNew').hidden = $('#pProv').value !== '__new'; if (!$('#pProvNew').hidden) $('#pProvNew').focus(); });
+$('#pRow').addEventListener('change', () => { const r = parseInt($('#pRow').value); if (r) { const p = provAbove(r); if (provs().includes(p)) $('#pProv').value = p; $('#pProvNew').hidden = true; } });
+$('#fProd').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = $('#pName').value.trim(), r = parseInt($('#pRow').value);
+  const p = $('#pProv').value === '__new' ? $('#pProvNew').value.trim() : $('#pProv').value;
+  if (!n) return toast('Poné el nombre del producto');
+  if (!r || r < FIRST) return toast(`La fila tiene que ser ${FIRST} o mayor`);
+  if (!p) return toast('Elegí o escribí el proveedor');
+  if (ITEMS.some(x => keyOf(x.n) === keyOf(n))) return toast('Ya hay un producto con ese nombre');
+  const ins = $('#pShift').checked;
+  if (!ins && ITEMS.some(x => x.r === r)) return toast(`La fila ${r} ya es de otro producto. Marcá "inserté una fila nueva"`);
+  const list = ITEMS.map(x => ({ ...x, r: ins && x.r >= r ? x.r + 1 : x.r }));
+  list.push({ r, p, n, ref: parseN($('#pRef').value), prev: null });
+  setItems(list);
+  $('#pName').value = ''; $('#pRef').value = ''; $('#pRow').value = '';
+  toast(`${n} agregado en la fila ${r}`);
 });
+$('#pList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  const x = ITEMS[+b.dataset.del];
+  confirmBtn(b, 'Quitar', () => {
+    const sh = $('#pShiftDel').checked;
+    setItems(ITEMS.filter(y => y !== x).map(y => ({ ...y, r: sh && y.r > x.r ? y.r - 1 : y.r })));
+    toast(`${x.n} quitado`);
+  });
+});
+$('#bSync').addEventListener('click', () => {
+  const lines = cleanLines($('#tSync').value), start = parseInt($('#pStart').value) || 3;
+  if (!lines.length) return toast('Pegá primero la columna de productos');
+  const old = new Map(ITEMS.map(x => [keyOf(x.n), x]));
+  const list = []; let p = 'Sin proveedor';
+  lines.forEach((l, k) => {
+    const c = l.split('\t'), n = (c[0] || '').trim(); if (!n) return;
+    if (isHeader(n)) { p = provName(n); return; }
+    const o = old.get(keyOf(n));
+    const ref = c.length > 1 ? parseN(c[1]) : (o ? o.ref : null);
+    list.push({ r: start + k, p, n, ref, prev: o ? o.prev : null });
+  });
+  if (!list.length) return toast('No encontré productos en lo pegado');
+  setItems(list); $('#tSync').value = '';
+  toast(`Lista actualizada: ${list.length} productos`);
+});
+$('#bReset').addEventListener('click', e => confirmBtn(e.currentTarget, 'Volver a la lista original', () => { db.items = null; save(); loadItems(); render(); renderProd(); toast('Lista original restaurada'); }));
 
 save(); render();
 }
