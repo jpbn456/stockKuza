@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,7 +24,24 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk StockKUZA.apk
       - uses: actions/upload-artifact@v4
         with:
           name: stock-kuza-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: StockKUZA.apk
+      - name: Publicar en Releases (tag latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest StockKUZA.apk --title "Stock KUZA (último build)" --notes "Build de ${GITHUB_SHA::7}. Descargá StockKUZA.apk e instalalo en el celular."
+      - name: Guardar el APK en la rama apk
+        run: |
+          mkdir /tmp/out && cp StockKUZA.apk /tmp/out/
+          cd /tmp/out
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add StockKUZA.apk
+          git commit -qm "APK de ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
