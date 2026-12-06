@@ -39,3 +39,4 @@ La lista está embebida en `index.html` (constante `ITEMS`: fila, proveedor, nom
 stock de referencia y total de la semana anterior). Si agregás productos en la planilla,
 hay que actualizar esa lista para que las filas sigan coincidiendo.
 # stockKuza
+# stockKuza
