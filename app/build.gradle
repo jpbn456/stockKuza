@@ -10,13 +10,27 @@ android {
         applicationId 'ar.kuza.stock'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    // Clave fija: todas las versiones se firman igual y se instalan encima sin desinstalar
+    signingConfigs {
+        kuza {
+            storeFile file('kuza.jks')
+            storePassword 'kuzastock'
+            keyAlias 'kuza'
+            keyPassword 'kuzastock'
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.kuza
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.kuza
         }
     }
     compileOptions {
